@@ -20,8 +20,8 @@
 # here deliberately for the value it buys. The pin stays cryptographic: fetch
 # verifies BEDROCK_SHA256 before baking, so the build fails closed on wrong bytes.
 ARG BASE=chandlery/base:test
-ARG MC_MONITOR=itzg/mc-monitor:1.21.0@sha256:f5e15a04fb29ee6befd768fcdf9009e9c642197430edfed371415276e9ee1c1f
-ARG FETCH_BASE=debian:bookworm-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc
+ARG MC_MONITOR=itzg/mc-monitor:1.21.1@sha256:37bd8087190cc4d528f9059e4f1c647f7f2bdd4da35be479d05f67f2e1d6f806
+ARG FETCH_BASE=debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 
 FROM ${MC_MONITOR} AS mc-monitor
 

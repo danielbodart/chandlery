@@ -11,13 +11,13 @@
 
 buildGo127Module (finalAttrs: {
   pname = "mc-monitor";
-  version = "1.21.0";
+  version = "1.21.1";
 
   src = fetchFromGitHub {
     owner = "itzg";
     repo = "mc-monitor";
     tag = finalAttrs.version;
-    hash = "sha256-L8jMv0NSzzhh0jZZs1e0/8HezGASAEpuIRqaNnFRPqE=";
+    hash = "sha256-t/kvq881EP6iID91ytfsc1clDn1+zWt82Qnfc5AXny0=";
   };
 
   # Upstream's go.mod names the newest Go patch release (go 1.27.4 at 1.21.0),
