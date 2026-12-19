@@ -1,15 +1,26 @@
-#!/bin/sh
-# A RakNet unconnected-ping. The server answers with its MOTD, player counts
-# and protocol version, which proves it is genuinely serving players and not
-# merely holding the port open — the distinction LinuxGSM's probe got wrong
-# and restarted a live server over every few minutes.
+#!/bin/bash
+# A TCP connect to server-port. BDS 1.26.71+ has no RakNet, so no unconnected
+# ping to ask: its transport is NetherNet, and it accepts clients on TCP
+# server-port. It opens that listener when it logs "Accepting clients on
+# [::]:<port>", about a second before "Server started.". So a connect proves
+# the server accepts clients. It does not prove the game loop still answers.
 set -eu
 
-# The probe runs inside the container against 127.0.0.1, so it needs the
+# The probe runs inside the container against localhost, so it needs the
 # container-internal port. That lives in server.properties — the game's own
 # config, and the native place to change it — so read it there, the one source
 # of truth. (You would normally remap on the host side, -p 19199:19132, and
 # leave server-port alone.) Fall back to the default if it is unset.
 port=$(sed -n 's/^[[:space:]]*server-port=\([0-9]*\).*/\1/p' /data/server.properties 2>/dev/null | tail -1)
+port=${port:-19132}
 
-exec /usr/local/bin/mc-monitor status-bedrock -host 127.0.0.1 -port "${port:-19132}"
+# BDS listens on [::], which also takes IPv4 unless the host sets
+# net.ipv6.bindv6only. Try IPv4 first, then IPv6.
+for host in 127.0.0.1 ::1; do
+    if (exec 3<>"/dev/tcp/$host/$port") 2>/dev/null; then
+        echo "accepting clients on tcp port $port ($host)"
+        exit 0
+    fi
+done
+echo "nothing accepts on tcp port $port" >&2
+exit 1

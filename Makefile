@@ -86,10 +86,7 @@ bedrock: base
 	  -t $(REGISTRY)/bedrock:$(BEDROCK_VERSION)-$(CHANDLERY_REVISION) \
 	  -t $(REGISTRY)/bedrock:$(TAG) -f images/bedrock/Dockerfile .
 
-test-bedrock: bedrock fixtures
-	docker build -f test/fixtures/raknet-pong/Dockerfile \
-	  --build-arg BASE=$(REGISTRY)/bedrock:$(TAG) \
-	  -t $(REGISTRY)/test-raknet-pong:$(TAG) .
+test-bedrock: bedrock
 	BEDROCK_VERSION=$(BEDROCK_VERSION) ./test/bedrock_test.sh
 
 valheim: base dist
@@ -189,5 +186,5 @@ clean:
 	  $(REGISTRY)/valheim:$(TAG) $(REGISTRY)/valheim:$(VALHEIM_VERSION) \
 	  $(REGISTRY)/hytale:$(TAG) $(REGISTRY)/hytale:$(HYTALE_VERSION) \
 	  $(REGISTRY)/test-fake-server:$(TAG) $(REGISTRY)/test-signal-server:$(TAG) \
-	  $(REGISTRY)/test-raknet-pong:$(TAG) $(REGISTRY)/test-fake-valheim:$(TAG) \
+	  $(REGISTRY)/test-fake-valheim:$(TAG) \
 	  $(REGISTRY)/test-fake-hytale:$(TAG)

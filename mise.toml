@@ -25,7 +25,6 @@ run = ['test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }', "go vet ./...", "go
 [tasks."check:fixtures"]
 run = [
   'cd test/fixtures/fake-valheim && test -z "$(gofmt -l .)" && go vet ./...',
-  'cd test/fixtures/raknet-pong && test -z "$(gofmt -l .)" && go vet ./...',
 ]
 
 [tasks."check:scripts"]
@@ -49,13 +48,12 @@ dir = "images/valheim/probe"
 env = { CGO_ENABLED = "0", GOOS = "linux", GOARCH = "amd64" }
 run = "go build -trimpath -o ../../../dist/linux-amd64/chandlery-a2s ."
 
-# The test fixtures' fake servers (fake Valheim, the RakNet pong) that the
-# image tests copy in, built here rather than in a Go image, into
-# test/fixtures/bin/linux-amd64/. Not shipped: only the tests use them.
+# The test fixtures' fake server (fake Valheim) that the image tests copy in,
+# built here rather than in a Go image, into test/fixtures/bin/linux-amd64/.
+# Not shipped: only the tests use it.
 [tasks.fixtures]
 description = "The test fixtures' fake servers the image tests copy in, into test/fixtures/bin/linux-amd64/"
 env = { CGO_ENABLED = "0", GOOS = "linux", GOARCH = "amd64" }
 run = [
   "cd test/fixtures/fake-valheim && go build -trimpath -o ../bin/linux-amd64/fake-valheim .",
-  "cd test/fixtures/raknet-pong && go build -trimpath -o ../bin/linux-amd64/raknet-pong .",
 ]

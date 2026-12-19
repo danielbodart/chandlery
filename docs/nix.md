@@ -36,7 +36,6 @@ nix/
     bedrock.nix               Mojang zip -> autoPatchelf'd package
     hytale.nix                GHCR layers -> package, with temurin-jre-bin-25
     valheim.nix               GHCR layers -> autoPatchelf'd package
-    mc-monitor.nix            Bedrock's health probe (itzg/mc-monitor, the image's tag, Go 1.27)
     chandlery-a2s.nix         Valheim's health probe (images/valheim/probe)
     chandlery-systemd.nix     the native tools below, as one package
   module.nix                  services.chandlery
@@ -97,8 +96,8 @@ In the Nix packages, `bin/` and `lib/chandlery/` are `makeWrapper`s around the
 scripts from this repository's `images/<game>/`: they set the version variables
 the image sets with `ENV` (`BEDROCK_VERSION`, `HYTALE_VERSION`,
 `HYTALE_DISABLE_UPDATES=1`, `VALHEIM_*`) and a `PATH` with what the image had
-installed (`coreutils`, `findutils`, `curl` and the JRE for Hytale, `mc-monitor`
-for Bedrock's health, `chandlery-a2s` for Valheim's). Everything
+installed (`coreutils`, `findutils`, `curl` and the JRE for Hytale,
+`chandlery-a2s` for Valheim's health). Everything
 version-specific lives in the package, so pointing a profile at a new package
 changes the game, its scripts and its readiness line together, and the unit
 file not at all — which is what lets Tidewaiter swap versions without a
@@ -756,7 +755,8 @@ game's `CHANDLERY_READY`/`CHANDLERY_STAGE`/`CHANDLERY_PROPERTIES` from a table i
 the script (the same values as `nix/pkgs/<game>.nix`), the `CMD`'s arguments as
 `CHANDLERY_ARGS`, and the reference it came from. Valheim's stop hook is
 dropped, as in its Nix package. Against GHCR, `bedrock:latest` took 30 s and
-came out with `mc-monitor` in `libexec` and the health probe pointing at it.
+came out with `mc-monitor` in `libexec` and the health probe pointing at it
+(the image no longer has mc-monitor: see Open questions 11).
 `chandlery-stop` now puts the package's `libexec/chandlery` first on the stop
 hook's `PATH`, so the hook's `chandlery-console stop` is the image's console.sh
 and not the host's `<name>` form. `chandlery-console <name>` follows either
@@ -813,7 +813,8 @@ under `dataDir/worlds`; `server-port` patched in the operator's own
 `server.properties` (its other keys kept) and bound by BDS (TCP);
 `systemctl stop` logs
 `Quit correctly` and exits cleanly within the timeout; a restart reuses the
-world. The RakNet health probe is not checked: see Open questions 11.
+world. `images/bedrock/health`, run in the unit's mount namespace, passes
+against the running server.
 
 **`nix/tests/hytale.nix`** — the real adapter (`images/hytale/{run,prepare,
 stop-hook}`, wrapped as `packages.hytale` wraps them) on
@@ -952,7 +953,13 @@ the exposure score.
     `[::]`, 7551/udp for LAN discovery even with `enable-lan-visibility=false`,
     and no UDP port before a client comes. The module now gives Bedrock
     `port`/tcp and `port`/udp (`server-udp-ports`' default); a client's UDP
-    path is not yet checked (the VM has no client).
+    path is not yet checked (the VM has no client). **Fixed for 1.26.71+:**
+    `images/bedrock/health` is now a TCP connect to `server-port`, and BDS
+    logs `Accepting clients on [::]:<port>` when it opens that port. The image
+    exposes `19132/tcp` and `19132/udp`, and has no mc-monitor. The image
+    test and the Bedrock VM test both run the probe against real BDS. The probe
+    proves the server accepts clients. It does not prove the game loop still
+    answers. A NetherNet probe would prove that.
 12. **BDS hangs when it stops itself.** With `online-mode=true` and no
     internet, BDS logs "Could not connect to Minecraft services", then "Server
     stop requested", and never exits (9 minutes, in the VM); the same after

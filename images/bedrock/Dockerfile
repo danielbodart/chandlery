@@ -20,10 +20,7 @@
 # here deliberately for the value it buys. The pin stays cryptographic: fetch
 # verifies BEDROCK_SHA256 before baking, so the build fails closed on wrong bytes.
 ARG BASE=chandlery/base:test
-ARG MC_MONITOR=itzg/mc-monitor:1.22.0@sha256:29ddb820b944a606aabc2dc73bcff52e9870c4d245f4ff58448cd4032f1d06dc
 ARG FETCH_BASE=debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
-
-FROM ${MC_MONITOR} AS mc-monitor
 
 # ---- fetch: download, verify, split, bucket, normalise. Nothing here ships. ----
 FROM ${FETCH_BASE} AS fetch
@@ -48,7 +45,7 @@ RUN fetch /stage
 # depth 2: Bedrock's churn clusters at depth-2 (per-pack, version-named dirs).
 RUN bake-layout /stage /buckets /bin-layer "${ASSET_BUCKETS}" "${SOURCE_DATE_EPOCH}" 2 bedrock_server
 
-# ---- runtime: base + monitor + baked layers + adapter ----
+# ---- runtime: base + baked layers + adapter ----
 FROM ${BASE}
 
 ARG BEDROCK_VERSION
@@ -59,7 +56,6 @@ ARG CHANDLERY_REVISION=
 
 USER root
 
-COPY --from=mc-monitor /mc-monitor /usr/local/bin/mc-monitor
 # Asset buckets first: the lower, stable layers. Each is its own COPY so an
 # unchanged bucket keeps its digest and is not re-pulled. The count MUST match
 # ASSET_BUCKETS in the fetch stage.
@@ -116,10 +112,11 @@ LABEL org.opencontainers.image.title="Minecraft Bedrock Dedicated Server" \
       org.opencontainers.image.description="Minecraft Bedrock dedicated server, image=version. Config in /data/server.properties. Docs: https://github.com/danielbodart/chandlery/tree/master/images/bedrock#readme" \
       org.opencontainers.image.licenses="Apache-2.0"
 
-# 19132/udp is the game; 19133/udp is the IPv6 socket BDS insists on binding.
-EXPOSE 19132/udp 19133/udp
+# BDS 1.26.71+ accepts clients on TCP server-port, and their UDP transport uses
+# server-udp-ports, which defaults to server-port. It has no IPv6 port.
+EXPOSE 19132/tcp 19132/udp
 
-# A protocol probe, not a port check: it proves the server answers players.
+# A TCP connect to server-port: BDS opens it only when it accepts clients.
 HEALTHCHECK --interval=30s --timeout=10s --start-period=120s --retries=3 \
     CMD ["/usr/local/lib/chandlery/health"]
 

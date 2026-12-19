@@ -12,8 +12,8 @@
 # BDS 1.26.71 has no RakNet (transport= is ignored) and no server-portv6: it
 # accepts clients on TCP server-port, on [::], and opens no UDP port before a
 # client comes. It binds 7551/udp for LAN discovery even with
-# enable-lan-visibility=false. (mc-monitor's RakNet ping gets no answer, so
-# images/bedrock/health cannot be checked here.)
+# enable-lan-visibility=false. images/bedrock/health is a TCP connect to
+# server-port, run here in the unit's mount namespace, where /data is dataDir.
 { self }:
 { lib, ... }:
 
@@ -81,6 +81,11 @@
           assert "Accepting clients on [::]:19142" in journal()
           machine.wait_until_succeeds("ss -Htlpn 'sport = 19142' | grep -q bedrock_server")
           machine.fail("ss -Hutlpn 'sport = 19132' | grep -q .")
+
+      with subtest("the image's health probe passes against the running server"):
+          pid = machine.succeed("systemctl show -P MainPID chandlery-wrlin.service").strip()
+          out = machine.succeed(f"nsenter -t {pid} -m ${bds}/lib/chandlery/health")
+          assert "tcp port 19142" in out, out
           machine.succeed("stat -c %U /data/servers/wrlin/server.properties | grep -qx dan")
 
       with subtest("the console reaches BDS"):

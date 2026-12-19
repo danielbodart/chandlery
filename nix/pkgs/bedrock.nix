@@ -14,8 +14,6 @@
   makeWrapper,
   coreutils,
   gnused,
-  callPackage,
-  mc-monitor ? callPackage ./mc-monitor.nix { },
   # A game tree to package instead of Mojang's zip, and its version: how the VM
   # tests run the real adapter around a fake BDS.
   game ? null,
@@ -77,9 +75,6 @@ stdenv.mkDerivation {
     install -Dm0755 ${../../images/bedrock/prepare} $out/lib/chandlery/prepare
     install -Dm0755 ${../../images/bedrock/stop-hook} $out/lib/chandlery/stop
     install -Dm0755 ${../../images/bedrock/health} $out/lib/chandlery/health
-    # The image puts mc-monitor at /usr/local/bin; the package has its own.
-    substituteInPlace $out/lib/chandlery/health \
-      --replace-fail /usr/local/bin/mc-monitor ${lib.getExe mc-monitor}
     # The stop hook types at the console with the image's own console.sh.
     install -Dm0755 ${../../images/base/console.sh} $out/libexec/chandlery/chandlery-console
     patchShebangs $out/bin $out/lib/chandlery $out/libexec
@@ -109,7 +104,7 @@ stdenv.mkDerivation {
 
   passthru = {
     game = "bedrock";
-    inherit readyPattern mc-monitor;
+    inherit readyPattern;
   };
 
   meta = {

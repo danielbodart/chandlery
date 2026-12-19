@@ -9,7 +9,6 @@ cd "$(dirname "$0")"
 . ./lib.sh
 
 IMAGE=chandlery/bedrock:test
-PONG_IMAGE=chandlery/test-raknet-pong:test
 VERSION="${BEDROCK_VERSION:?set BEDROCK_VERSION}"
 CONTAINER=chandlery-bedrock-test-$$
 DATA_VOL=chandlery-bedrock-data-$$
@@ -101,37 +100,29 @@ else
         && assert_contains "$out" "IPv6 connectivity is NOT required" && pass
 fi
 
-it "reports healthy when the server answers a RakNet ping"
-docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
-docker run -d --name "$CONTAINER" --entrypoint /usr/local/bin/raknet-pong \
-    "$PONG_IMAGE" 19132 >/dev/null
-if wait_for_log "$CONTAINER" "raknet-pong: listening"; then
-    if out=$(docker exec "$CONTAINER" /usr/local/lib/chandlery/health 2>&1); then
-        assert_contains "$out" "version=" && pass
-    else
-        fail "health probe failed against a responding server: $out"
-    fi
-fi
-
-it "reports unhealthy when nothing is listening"
-# Override the probe itself — the RakNet tool at a dead port — rather than
-# feeding the hook a fake port; the hook reads the real port from
-# server.properties, and this proves the tool fails when nothing answers.
-if docker exec "$CONTAINER" /usr/local/bin/mc-monitor status-bedrock \
-        -host 127.0.0.1 -port 19199 >/dev/null 2>&1; then
-    fail "the RakNet probe passed against a dead port"
+it "reports unhealthy when nothing accepts clients"
+# The seeded server.properties from the test above, and no server running.
+if docker run --rm -v "$DATA_VOL:/data" \
+        --entrypoint /usr/local/lib/chandlery/health "$IMAGE" >/dev/null 2>&1; then
+    fail "the health probe passed with no server running"
 else
     pass
 fi
 
-it "reads the port from server.properties rather than assuming 19132"
-docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
-docker run -d --name "$CONTAINER" --entrypoint /usr/local/bin/raknet-pong \
-    "$PONG_IMAGE" 19140 >/dev/null
-if wait_for_log "$CONTAINER" "raknet-pong: listening"; then
-    docker exec --user root "$CONTAINER" sh -c 'printf "server-port=19140\n" > /data/server.properties'
-    if docker exec "$CONTAINER" /usr/local/lib/chandlery/health >/dev/null 2>&1; then pass; else
-        fail "health probe ignored server-port=19140"
+it "exposes the server port on TCP and UDP, and no IPv6 port"
+assert_equals "map[19132/tcp:{} 19132/udp:{}]" \
+    "$(docker inspect -f '{{.Config.ExposedPorts}}' "$IMAGE")" && pass
+
+it "reports healthy when the real server accepts clients, on the port server.properties names"
+# Real BDS from the image, on a port that is not the default, so the probe
+# must read server-port from server.properties to pass.
+docker run --rm -v "$DATA_VOL:/data" alpine sh -c 'echo "server-port=19140" > /data/server.properties'
+docker run -d --name "$CONTAINER" -v "$DATA_VOL:/data" "$IMAGE" >/dev/null
+if wait_for_log "$CONTAINER" "Accepting clients on [::]:19140" 180; then
+    if out=$(docker exec "$CONTAINER" /usr/local/lib/chandlery/health 2>&1); then
+        assert_contains "$out" "tcp port 19140" && pass
+    else
+        fail "health probe failed against a running server: $out"
     fi
 fi
 

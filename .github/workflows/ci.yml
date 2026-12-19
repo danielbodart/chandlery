@@ -95,5 +95,5 @@ jobs:
       # to do) and never a VM test's closure (the cache's 5 GB free tier).
       - name: Push our packages to the cache
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-        run: nix build --print-out-paths .#chandlery-systemd .#chandlery-a2s .#mc-monitor | cachix push danielbodart
+        run: nix build --print-out-paths .#chandlery-systemd .#chandlery-a2s | cachix push danielbodart
 
