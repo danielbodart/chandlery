@@ -119,9 +119,17 @@ in
   testScript = ''
     import json
     import re
+    import shlex
 
-    def journal(unit):
-        return machine.succeed(f"journalctl -o cat -u chandlery-{unit}.service")
+    # A unit can be active before journald has its game's lines: Type=exec at
+    # once, Type=notify on a line that journald may not have written yet. So
+    # wait for the lines a check needs, then read. invocation= reads one run.
+    def journal(unit, until=(), invocation=None):
+        match = f"_SYSTEMD_INVOCATION_ID={invocation}" if invocation else f"-u chandlery-{unit}.service"
+        read = f"journalctl -o cat {match}"
+        for line in until:
+            machine.wait_until_succeeds(f"{read} | grep -qF -- {shlex.quote(line)}")
+        return machine.succeed(read)
 
     def show(unit, prop):
         return machine.succeed(f"systemctl show -P {prop} chandlery-{unit}.service").strip()
@@ -141,7 +149,7 @@ in
         assert show("worthengard", "Type") == "exec"
 
     with subtest("its session comes from Treesinger's socket, into its environment, never its argv"):
-        log = journal("eldermarch")
+        log = journal("eldermarch", until=["authenticated via Treesinger", "fake-java: session "])
         assert "authenticated via Treesinger (/run/treesinger/treesinger.sock)" in log, log
         assert "fake-java: session sess.aaa.bbb identity id.xxx.yyy" in log, log
         pid = java("eldermarch")
@@ -155,12 +163,14 @@ in
         assert show("eldermarch", "PrivateUsers") == "yes"
 
     with subtest("it binds its own port, on its command line"):
-        m = re.search(r"^fake-java: args (.*)$", journal("eldermarch"), re.M)
-        assert m, journal("eldermarch")
+        log = journal("eldermarch", until=["fake-java: args "])
+        m = re.search(r"^fake-java: args (.*)$", log, re.M)
+        assert m, log
         args = m.group(1)
         assert "--bind 0.0.0.0:5520" in args, args
         assert "--assets /opt/hytale/Assets" in args, args
-        assert "--bind 0.0.0.0:5521" in journal("worthengard")
+        log = journal("worthengard", until=["fake-java: args "])
+        assert "--bind 0.0.0.0:5521" in log, log
 
     with subtest("it sees its own machine-id, and only its broker's directory"):
         pid = java("eldermarch")
@@ -173,13 +183,14 @@ in
         machine.fail(f"grep -q 0123456789abcdef /proc/{other}/root/etc/machine-id")
 
     with subtest("without a broker it boots unauthenticated, with a warning"):
-        log = journal("worthengard")
+        log = journal("worthengard", until=["fake-java: session "])
         assert "Treesinger" not in log, log
         assert "fake-java: session none identity none" in log, log
         machine.succeed("systemctl stop treesinger.service; rm -f /run/treesinger/treesinger.sock")
         # The server Wants= the broker: restart it alone, as if the broker had failed.
         machine.succeed("systemctl restart --job-mode=ignore-dependencies chandlery-eldermarch.service")
-        log = journal("eldermarch")
+        run = show("eldermarch", "InvocationID")
+        log = journal("eldermarch", until=["could not reach Treesinger", "fake-java: session "], invocation=run)
         assert "could not reach Treesinger at /run/treesinger/treesinger.sock; booting unauthenticated" in log, log
         assert show("eldermarch", "ActiveState") == "active"
         machine.succeed("systemctl start treesinger.service")
@@ -203,8 +214,9 @@ in
         ], sent
 
     with subtest("stop types /stop and waits for the save, without a signal"):
+        run = show("eldermarch", "InvocationID")
         machine.succeed("systemctl stop chandlery-eldermarch.service")
-        log = journal("eldermarch")
+        log = journal("eldermarch", until=["fake-hytale: console /stop", "fake-hytale: shut down"], invocation=run)
         assert log.rfind("fake-hytale: console /stop") < log.rfind("fake-hytale: saving world"), log
         assert show("eldermarch", "Result") == "success"
         assert show("eldermarch", "ExecMainStatus") == "0"
