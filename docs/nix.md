@@ -195,7 +195,7 @@ EnvironmentFile=…environmentFiles
 WorkingDirectory=/data
 RuntimeDirectory=chandlery/<n>/private
 RuntimeDirectoryMode=0700
-ExecStartPre=chandlery-prepare <packagePath> [--set server-port=<port> --set server-portv6=<portv6>]
+ExecStartPre=chandlery-prepare <packagePath> [--set server-port=<port>]
 ExecStart=chandlery-ready --lock /run/chandlery/<n>/private/running --pattern <readyPattern> -- <packagePath>/bin/chandlery-server <game args> <extraArgs>
 ExecStop=chandlery-stop <packagePath>
 KillSignal=SIGINT
@@ -579,8 +579,7 @@ services.chandlery.servers.<name> = {
   user            = "chandlery";                       # str; the module creates user+group "chandlery" only if used
   group           = "chandlery";                       # str
   port            = 19132;                             # port; default 19132 / 5520 / 2456 by game
-  portv6          = 19133;                             # port; Bedrock only; default port + 1
-  ports           = [ "19132/udp" "19133/udp" ];       # read-only: what it listens on, for portical/tidewaiter/firewall
+  ports           = [ "19132/tcp" "19132/udp" ];       # read-only: what it listens on, for portical/tidewaiter/firewall
   openFirewall    = false;                             # bool: open `ports` in networking.firewall
   extraArgs       = [ ];                               # listOf str, appended verbatim (Valheim default below)
   environment     = { TZ = "Europe/London"; };         # attrsOf str
@@ -609,14 +608,13 @@ built with the system's `pkgs`, added to `environment.systemPackages` for
 
 | Game | How `port` reaches the game | What the operator's file keeps |
 |---|---|---|
-| Bedrock | `chandlery-prepare --set server-port=… --set server-portv6=…` rewrites exactly those two keys in `/data/server.properties` after `prepare` seeds it; appends a key that is missing; leaves every other line, comment and order alone. | Everything else. The two keys are owned by the module, which is honest: the file on disk says what the server binds. |
+| Bedrock | `chandlery-prepare --set server-port=…` rewrites exactly that key in `/data/server.properties` after `prepare` seeds it; appends it if it is missing; leaves every other line, comment and order alone. BDS 1.26.71 accepts clients on TCP `server-port` (both families) and gives them UDP transport on `server-udp-ports`, by default the same port; it has no `server-portv6`. | Everything else. The key is owned by the module, which is honest: the file on disk says what the server binds. |
 | Hytale | `--bind 0.0.0.0:<port>` on the command line (the flag `images/hytale/run` already passes through). `/data/config.json` is not touched. | All of `config.json`. |
 | Valheim | `-port <port>` on the command line; it has no config file. The query port is `port + 1`, as Valheim insists. | — |
 
 Several servers of one game on one host need distinct ports, which natively
 means distinct *server* ports (there is no host-side remap): Dan's four Hytale
-servers become `port = 5520 … 5523`. Bedrock's `portv6` defaults to `port + 1`,
-so two Bedrock servers want ports two apart (19132/19133, 19134/19135).
+servers become `port = 5520 … 5523`.
 An assertion fails the build when two servers' `ports` overlap, naming them.
 
 `extraArgs` default: `[ ]` for Bedrock and Hytale; for Valheim the image's
@@ -671,7 +669,7 @@ branch, asks):
 **Portical.** Not a dependency. Chandlery exposes `ports`; to forward them:
 
 ```nix
-systemd.services.chandlery-wrlin.portical.forward = [ "19133:19132/udp" ];
+systemd.services.chandlery-wrlin.portical.forward = [ "19133:19132/tcp" "19133:19132/udp" ];
 ```
 
 **Tidewaiter.** Not a dependency. A server opts in from the deployer's side:
@@ -811,8 +809,8 @@ Measured: 25 store paths visible confined, 726 from a profile; 5 PIDs.
 
 **`nix/tests/bedrock.nix` (real BDS)** — starts; `READY` on `Server started.`;
 `chandlery-console wrlin list` answers in the journal; a world is created
-under `dataDir/worlds`; `server-port`/`server-portv6` patched in the
-operator's own `server.properties` (its other keys kept) and bound by BDS;
+under `dataDir/worlds`; `server-port` patched in the operator's own
+`server.properties` (its other keys kept) and bound by BDS (TCP);
 `systemctl stop` logs
 `Quit correctly` and exits cleanly within the timeout; a restart reuses the
 world. The RakNet health probe is not checked: see Open questions 11.
@@ -949,10 +947,12 @@ the exposure score.
     image's `HEALTHCHECK` will call a healthy server unhealthy. Offline (the VM
     has no internet), NetherNet bound `server-port` on one start and only a
     random UDP port on the next. Needs: a probe that speaks NetherNet (or a
-    port-bound check) for both, and checking what Dan's old LinuxGSM
-    `server.properties`, which has no `transport` key, defaults to. The VM
-    test runs RakNet without LAN visibility (which would bind 19132/19133
-    whatever `server-port` says) to check the ports deterministically.
+    port-bound check) for both. BDS 1.26.71 removed RakNet (`transport=` is
+    ignored) and `server-portv6`: offline it binds TCP `server-port` on
+    `[::]`, 7551/udp for LAN discovery even with `enable-lan-visibility=false`,
+    and no UDP port before a client comes. The module now gives Bedrock
+    `port`/tcp and `port`/udp (`server-udp-ports`' default); a client's UDP
+    path is not yet checked (the VM has no client).
 12. **BDS hangs when it stops itself.** With `online-mode=true` and no
     internet, BDS logs "Could not connect to Minecraft services", then "Server
     stop requested", and never exits (9 minutes, in the VM); the same after

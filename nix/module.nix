@@ -32,24 +32,24 @@ let
       # it then waits for its console reader, which needs end-of-file to
       # return (chandlery-ready --stopping).
       stoppingPattern = "Server stop requested\\.";
-      # BDS insists on an IPv6 socket too.
+      # BDS 1.26.71+ has no RakNet and no IPv6 port: it accepts clients on
+      # TCP server-port ([::], both families), and their UDP transport is
+      # server-udp-ports, by default server-port too.
       ports = s: [
+        {
+          port = s.port;
+          proto = "tcp";
+        }
         {
           port = s.port;
           proto = "udp";
         }
-        {
-          port = s.portv6;
-          proto = "udp";
-        }
       ];
-      # BDS takes its ports only from server.properties: set those two keys
-      # and leave the rest of the operator's file alone.
+      # BDS takes its port only from server.properties: set that key and
+      # leave the rest of the operator's file alone.
       prepareArgs = s: [
         "--set"
         "server-port=${toString s.port}"
-        "--set"
-        "server-portv6=${toString s.portv6}"
       ];
       args = s: [ ];
       extraArgs = name: [ ];
@@ -221,18 +221,11 @@ let
           '';
         };
 
-        portv6 = mkOption {
-          type = types.port;
-          default = config.port + 1;
-          defaultText = literalExpression "port + 1";
-          description = "Bedrock's IPv6 port (`server-portv6`). Two Bedrock servers want ports two apart.";
-        };
-
         ports = mkOption {
           type = types.listOf types.str;
           readOnly = true;
           default = map (p: "${toString p.port}/${p.proto}") (game.ports config);
-          defaultText = literalExpression ''[ "19132/udp" "19133/udp" ]'';
+          defaultText = literalExpression ''[ "19132/tcp" "19132/udp" ]'';
           description = "What the server listens on, for a firewall, Portical or Tidewaiter.";
         };
 
@@ -744,7 +737,7 @@ in
         message = "services.chandlery.servers.${name}.notify.enable needs notify.appriseUrlFile.";
       }) servers
       ++ (
-        # Each Valheim server also takes port + 1, and each Bedrock one portv6:
+        # Each Valheim server also takes port + 1:
         # two servers apart is easy to miss, and found only when one cannot bind.
         let
           clashes = lib.filter (p: lib.length p.servers > 1) (

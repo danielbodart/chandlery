@@ -145,7 +145,7 @@ in
 
     with subtest("the ports are set in server.properties, and nothing else in it is touched"):
         props = machine.succeed("cat /srv/games/alpha/server.properties")
-        assert "server-port=19140\n" in props and "server-portv6=19141\n" in props, props
+        assert "server-port=19140\n" in props, props
         assert "IPv4 supported, port: 19140" in journal("alpha")
         machine.succeed("echo 'my-own-key=kept # mine' >> /srv/games/alpha/server.properties")
         machine.succeed("sed -i 's/^server-name=.*/server-name=Alpha World/' /srv/games/alpha/server.properties")

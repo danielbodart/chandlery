@@ -90,7 +90,7 @@ $ sudo systemctl restart chandlery@wrlin
 
 | Game | Host needs | Ports | Settings in `/etc/chandlery/<name>.env` |
 |---|---|---|---|
-| Bedrock | nothing more (BDS is built for glibc) | 19132/udp, 19133/udp | `CHANDLERY_SET=server-port=19134 server-portv6=19135` rewrites just those keys in `/data/server.properties`; everything else there is yours. |
+| Bedrock | nothing more (BDS is built for glibc) | 19132/tcp, 19132/udp | `CHANDLERY_SET=server-port=19134` rewrites just that key in `/data/server.properties`; everything else there is yours. |
 | Hytale | a Java 25 as `java` on systemd's `PATH` (`/usr/bin`; or set `PATH=` in the env file). The image uses Temurin 25 | 5520/udp | `CHANDLERY_ARGS=--bind 0.0.0.0:5521`; `TREESINGER_SOCKET=/run/treesinger/treesinger.sock` to mint its session from a [Treesinger](https://github.com/danielbodart/treesinger) broker (and the drop-in below) |
 | Valheim | `libatomic1` and `libpulse0` (Debian's names), as Iron Gate's image installs | 2456/udp, 2457/udp (always the game's port plus one) | `VALHEIM_PASSWORD=…`; `CHANDLERY_ARGS=-name Harbour -world Longship -port 2456 -public 1` replaces the image's default arguments, as compose's `command:` replaces its `CMD` |
 
@@ -174,8 +174,8 @@ The flake has the games as packages, built from the same pins CI writes to
 ```
 
 `services.chandlery.servers.<name>` takes `game`, `package`/`packagePath` (a
-Nix profile, to upgrade without a rebuild), `dataDir`, `user`/`group`, `port`
-(and Bedrock's `portv6`), `extraArgs`, `environment`/`environmentFiles`,
+Nix profile, to upgrade without a rebuild), `dataDir`, `user`/`group`, `port`,
+`extraArgs`, `environment`/`environmentFiles`,
 `machineIdFile`, `treesinger.socket`, `readyPattern`, `notify` (join and leave
 messages through Apprise) and `confine`. [docs/nix.md](../docs/nix.md) is the
 design, with every option and what each test proves.
