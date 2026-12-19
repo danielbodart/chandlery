@@ -70,6 +70,8 @@ let
       packageText = "pkgs.callPackage (chandlery + \"/nix/pkgs/hytale.nix\") { }";
       port = 5520;
       readyPattern = "Hytale Server Booted!";
+      # It idles after this line instead of exiting (chandlery-ready --failed).
+      failedPattern = "Failed to create HytaleServer";
       # QUIC.
       ports = s: [
         {
@@ -501,6 +503,10 @@ let
               "--stopping"
               game.stoppingPattern
             ]
+            ++ lib.optionals (game ? failedPattern) [
+              "--failed"
+              game.failedPattern
+            ]
             ++ [
               "--"
               "${s.packagePath}/bin/chandlery-server"
@@ -514,6 +520,8 @@ let
         # one Java treats as it does SIGTERM. A game that exits on it reports 130.
         KillSignal = "SIGINT";
         SuccessExitStatus = [ 130 ];
+        # chandlery-ready's status for a game stopped on its failed line.
+        RestartPreventExitStatus = [ 69 ];
         TimeoutStartSec = s.startTimeout;
         TimeoutStopSec = s.stopTimeout;
         Restart = "on-failure";

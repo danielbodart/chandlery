@@ -277,6 +277,47 @@ func TestTakesTheStoppingPatternFromGameEnv(t *testing.T) {
 	}
 }
 
+func TestStopsAGameThatCannotStart(t *testing.T) {
+	conn, path := listen(t)
+	cmd := command(t, "--pattern", "Booted!", "--failed", "Failed to create", "--",
+		"sh", "-c", `trap 'echo stopped; exit 0' INT; echo 'Failed to create HytaleServer'; while :; do sleep 0.1; done`)
+	cmd.Env = append(cmd.Env, "NOTIFY_SOCKET="+path)
+	done := make(chan error, 1)
+	go func() { done <- cmd.Run() }()
+	select {
+	case err := <-done:
+		if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != exitFailed {
+			t.Fatalf("got %v, want status %d", err, exitFailed)
+		}
+	case <-time.After(5 * time.Second):
+		cmd.Process.Kill()
+		t.Fatal("still running after the failed line")
+	}
+	if got, ok := receive(t, conn, 100*time.Millisecond); ok {
+		t.Fatalf("notified: %q", got)
+	}
+}
+
+func TestIgnoresTheFailedLineOnceReady(t *testing.T) {
+	err := command(t, "--pattern", "Booted!", "--failed", "Failed to create", "--",
+		"sh", "-c", `echo 'Booted!'; echo 'Failed to create'; sleep 0.3; exit 3`).Run()
+	if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 3 {
+		t.Fatalf("got %v, want status 3", err)
+	}
+}
+
+func TestTakesTheFailedPatternFromGameEnv(t *testing.T) {
+	env := filepath.Join(t.TempDir(), "game.env")
+	os.WriteFile(env, []byte("CHANDLERY_FAILED='Failed to create HytaleServer'\n"), 0o644)
+	o, err := parseArgs([]string{"--game-env", env, "--", "true"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.failed.String() != "Failed to create HytaleServer" {
+		t.Fatalf("got %v", o.failed)
+	}
+}
+
 func TestRefusesNoCommand(t *testing.T) {
 	err := command(t, "--pattern", "x").Run()
 	if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 64 {

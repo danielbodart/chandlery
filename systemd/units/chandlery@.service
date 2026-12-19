@@ -52,6 +52,8 @@ ExecStop=@bindir@/chandlery-stop /var/lib/chandlery-packages/%i
 # Java treats as it does SIGTERM.
 KillSignal=SIGINT
 SuccessExitStatus=130
+# chandlery-ready's status for a game stopped on its CHANDLERY_FAILED line.
+RestartPreventExitStatus=69
 TimeoutStartSec=15min
 TimeoutStopSec=5min
 Restart=on-failure

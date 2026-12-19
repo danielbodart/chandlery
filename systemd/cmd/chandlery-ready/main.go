@@ -1,6 +1,6 @@
 // chandlery-ready: run a game server under systemd's Type=notify.
 //
-//	chandlery-ready [--pattern REGEX] [--stopping REGEX] [--game-env FILE] [--lock FILE] -- COMMAND [ARGS...]
+//	chandlery-ready [--pattern REGEX] [--stopping REGEX] [--failed REGEX] [--game-env FILE] [--lock FILE] -- COMMAND [ARGS...]
 //
 // systemd can only call a server "started" when something tells it so, and a
 // game never does. This stands between the two: it starts COMMAND as its child,
@@ -26,6 +26,12 @@
 // `stop` at the console that read has just returned; stopping itself — unable
 // to reach Minecraft services, or an operator's /stop in game — it would wait
 // for the next line forever.
+//
+// --failed is a line the game prints when it cannot start but does not exit:
+// Hytale's "Failed to create HytaleServer" leaves a JVM that idles until
+// TimeoutStartSec. Seen before READY=1, it sends the game SIGINT (SIGKILL if
+// it is still there killGrace later) and exits with exitFailed, which the
+// units name in RestartPreventExitStatus: a fatal start fails the unit at once.
 //
 // --lock holds an exclusive flock on FILE until the child has exited and its
 // output is in the journal: what chandlery-stop waits on, since with
@@ -61,9 +67,16 @@ const maxLine = 64 * 1024
 
 const prSetChildSubreaper = 36
 
+// The status for a game stopped on its --failed line (EX_UNAVAILABLE).
+const exitFailed = 69
+
+// How long a game stopped on its --failed line has to exit before SIGKILL.
+const killGrace = 30 * time.Second
+
 type options struct {
 	pattern  *regexp.Regexp
 	stopping *regexp.Regexp
+	failed   *regexp.Regexp
 	lock     string
 	argv     []string
 }
@@ -72,7 +85,7 @@ func main() {
 	opts, err := parseArgs(os.Args[1:])
 	if err != nil {
 		logf("%v", err)
-		fmt.Fprintln(os.Stderr, "usage: chandlery-ready [--pattern REGEX] [--stopping REGEX] [--game-env FILE] [--lock FILE] -- COMMAND [ARGS...]")
+		fmt.Fprintln(os.Stderr, "usage: chandlery-ready [--pattern REGEX] [--stopping REGEX] [--failed REGEX] [--game-env FILE] [--lock FILE] -- COMMAND [ARGS...]")
 		os.Exit(64)
 	}
 	os.Exit(run(opts, os.Stdout))
@@ -84,7 +97,8 @@ func parseArgs(args []string) (options, error) {
 	fs.SetOutput(io.Discard)
 	pattern := fs.String("pattern", "", "RE2 matching the line the game prints when it is up")
 	stopping := fs.String("stopping", "", "RE2 matching the line the game prints when it starts to shut down")
-	gameEnv := fs.String("game-env", "", "a package's lib/chandlery/game.env, whose CHANDLERY_READY and CHANDLERY_STOPPING are the patterns")
+	failed := fs.String("failed", "", "RE2 matching a line the game prints when it cannot start")
+	gameEnv := fs.String("game-env", "", "a package's lib/chandlery/game.env, whose CHANDLERY_READY, CHANDLERY_STOPPING and CHANDLERY_FAILED are the patterns")
 	fs.StringVar(&o.lock, "lock", "", "hold an exclusive flock on this file until the child has exited")
 	if err := fs.Parse(args); err != nil {
 		return o, err
@@ -94,8 +108,8 @@ func parseArgs(args []string) (options, error) {
 		return o, errors.New("no command given")
 	}
 
-	expr, stop := *pattern, *stopping
-	if *gameEnv != "" && (expr == "" || stop == "") {
+	expr, stop, fail := *pattern, *stopping, *failed
+	if *gameEnv != "" && (expr == "" || stop == "" || fail == "") {
 		env, err := readEnvFile(*gameEnv)
 		if err != nil {
 			return o, err
@@ -106,12 +120,18 @@ func parseArgs(args []string) (options, error) {
 		if stop == "" {
 			stop = env["CHANDLERY_STOPPING"]
 		}
+		if fail == "" {
+			fail = env["CHANDLERY_FAILED"]
+		}
 	}
 	var err error
 	if o.pattern, err = compile(expr); err != nil {
 		return o, err
 	}
 	if o.stopping, err = compile(stop); err != nil {
+		return o, err
+	}
+	if o.failed, err = compile(fail); err != nil {
 		return o, err
 	}
 	return o, nil
@@ -188,11 +208,31 @@ func run(o options, out io.Writer) int {
 		return 126
 	}
 
+	var mu sync.Mutex
+	isReady, failed := false, false
+	onReady := func(line string) {
+		mu.Lock()
+		isReady = true
+		mu.Unlock()
+		ready(line)
+	}
+	onFailed := func(line string) {
+		mu.Lock()
+		defer mu.Unlock()
+		if isReady {
+			return
+		}
+		failed = true
+		logf("the server cannot start; stopping it")
+		child.Signal(syscall.SIGINT)
+		time.AfterFunc(killGrace, func() { child.Kill() })
+	}
 	drained := make(chan struct{})
 	go func() {
 		copyLines(r, out, []watch{
-			{o.pattern, ready},
+			{o.pattern, onReady},
 			{o.stopping, func(string) { closeStdin() }},
+			{o.failed, onFailed},
 		})
 		close(drained)
 	}()
@@ -203,6 +243,11 @@ func run(o options, out io.Writer) int {
 	case <-drained:
 	case <-time.After(drainGrace):
 		logf("output still open %s after the server exited; leaving it", drainGrace)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if failed {
+		return exitFailed
 	}
 	return status
 }

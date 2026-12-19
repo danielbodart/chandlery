@@ -85,7 +85,7 @@ lays out on plain systemd — is the image's filesystem minus Debian:
 <pkg>/lib/chandlery/prepare       images/<game>/prepare      (image: /usr/local/lib/chandlery/prepare)
 <pkg>/lib/chandlery/stop          images/{bedrock,hytale}/stop-hook; absent for Valheim (see Stop)
 <pkg>/lib/chandlery/health        images/{bedrock,valheim}/health, if the game has one
-<pkg>/lib/chandlery/game.env      GAME=, <GAME>_VERSION=, CHANDLERY_READY=, CHANDLERY_STAGE=
+<pkg>/lib/chandlery/game.env      GAME=, <GAME>_VERSION=, CHANDLERY_READY=, CHANDLERY_STAGE=, CHANDLERY_FAILED= (Hytale)
 ```
 
 For Hytale (and Valheim) `opt/<game>` is a symlink to a separate derivation,
@@ -200,6 +200,7 @@ ExecStart=chandlery-ready --lock /run/chandlery/<n>/private/running --pattern <r
 ExecStop=chandlery-stop <packagePath>
 KillSignal=SIGINT
 SuccessExitStatus=130
+RestartPreventExitStatus=69
 TimeoutStartSec=15min
 TimeoutStopSec=5min
 Restart=on-failure
@@ -209,6 +210,9 @@ RestartSec=10s
 
 `SuccessExitStatus=130`: `chandlery-ready` reports a game that exited on the
 `SIGINT` `KillSignal` as `128+2`, and that is a stop, not a failure.
+`RestartPreventExitStatus=69`: `chandlery-ready` exits 69 for a game stopped
+on its failed line (see Readiness). That start fails for good, so the unit does
+not restart it.
 
 The socket is `PartOf=` the service: the console exists exactly as long as the
 server (as in Docker), and a write to a stopped server's console cannot
@@ -236,6 +240,11 @@ chandlery-ready [--pattern REGEX] -- COMMAND [ARGS…]
   futex, the reader in `pipe_read` on fd 0, until `TimeoutStartSec` killed it
   15 minutes later. Found live; `tests/module.nix` has the shape (`selfstop`
   in `fake-bds`).
+- With `--failed` (default `CHANDLERY_FAILED` from `game.env`), a line
+  before `READY=1` that matches it means the game cannot start. The wrapper
+  sends the game `SIGINT` (`SIGKILL` 30 s later) and exits 69, so the unit
+  fails at once. Hytale 0.8.1 printed `Failed to create HytaleServer` without
+  libstdc++ for its QUIC listener, then idled until `TimeoutStartSec`.
 - On the first line matching the pattern (RE2; default `CHANDLERY_READY` from
   the package's `game.env`) sends `READY=1` to `$NOTIFY_SOCKET` itself (a unix
   datagram — no `systemd-notify` fork, no dependency on systemd's binaries).

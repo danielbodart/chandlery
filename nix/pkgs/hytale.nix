@@ -35,6 +35,9 @@ let
   # The line the server prints once it listens and its universe is loaded
   # (0.7.4, in nix/tests/hytale-real.nix).
   readyPattern = "Hytale Server Booted!";
+  # The line it prints when it cannot start, after which it idles: chandlery-ready
+  # stops it and fails the unit (0.8.1, without libstdc++ for its QUIC listener).
+  failedPattern = "Failed to create HytaleServer";
   # libstdc++ for the libquiche.so the server extracts and loads (0.8+).
   runtimeLibs = lib.makeLibraryPath [ stdenv.cc.cc.lib ];
   tree =
@@ -96,6 +99,7 @@ stdenvNoCC.mkDerivation {
     GAME=hytale
     HYTALE_VERSION=$version
     CHANDLERY_READY='${if readyPattern == null then "" else readyPattern}'
+    CHANDLERY_FAILED='${failedPattern}'
     CHANDLERY_STAGE=link
     ENV
 
@@ -104,7 +108,7 @@ stdenvNoCC.mkDerivation {
 
   passthru = {
     game = "hytale";
-    inherit readyPattern jre;
+    inherit readyPattern failedPattern jre;
   };
 
   meta = {
