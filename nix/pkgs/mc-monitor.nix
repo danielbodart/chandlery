@@ -11,13 +11,13 @@
 
 buildGo127Module (finalAttrs: {
   pname = "mc-monitor";
-  version = "1.21.1";
+  version = "1.22.0";
 
   src = fetchFromGitHub {
     owner = "itzg";
     repo = "mc-monitor";
     tag = finalAttrs.version;
-    hash = "sha256-t/kvq881EP6iID91ytfsc1clDn1+zWt82Qnfc5AXny0=";
+    hash = "sha256-k1nO64LWTTyHn+LWU4Clb+hwOWUiYJcFnYpMRh9SLps=";
   };
 
   # Upstream's go.mod names the newest Go patch release (go 1.27.4 at 1.21.0),
@@ -29,7 +29,7 @@ buildGo127Module (finalAttrs: {
     sed -i -E 's/^go 1\.27\.[0-9]+$/go 1.27/' go.mod
   '';
 
-  vendorHash = "sha256-eH+QGA2lcNGy9RngZr7HYYRP6pcUHJdmKm7SmNUKlJk=";
+  vendorHash = "sha256-VlttsPZz0Y43P5WnXIvlimaBr1PViQ5kIg/iaX66fNU=";
   env.CGO_ENABLED = 0;
   ldflags = [
     "-s"

@@ -22,7 +22,7 @@
 # `--auth-mode offline` — is passed natively via the container's arguments
 # (compose `command:`); there is no chandlery env re-encoding.
 ARG BASE=chandlery/base:test
-ARG FETCH_BASE=debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+ARG FETCH_BASE=debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
 # Pinned: a floating 25-jre would drift the JRE under a tag meant to mean one
 # exact thing. Temurin is Adoptium's OpenJDK.
 ARG JAVA=eclipse-temurin:25.0.3_9-jre@sha256:7c1c6297dc3a3ff947922f3ab14ecd326e29083b9edaa8dbff3b94fef1688311

@@ -6,7 +6,7 @@
 #
 # glibc, not musl: Bedrock's binary and SteamCMD both want it.
 # By digest, which the weekly update moves (.github/workflows/update.yml).
-ARG DEBIAN=debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+ARG DEBIAN=debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
 FROM ${DEBIAN}
 
 ARG CHANDLERY_UID=1000
