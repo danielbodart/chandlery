@@ -10,6 +10,7 @@
 # them and the JRE the image pins.
 {
   lib,
+  stdenv,
   stdenvNoCC,
   makeWrapper,
   callPackage,
@@ -34,6 +35,8 @@ let
   # The line the server prints once it listens and its universe is loaded
   # (0.7.4, in nix/tests/hytale-real.nix).
   readyPattern = "Hytale Server Booted!";
+  # libstdc++ for the libquiche.so the server extracts and loads (0.8+).
+  runtimeLibs = lib.makeLibraryPath [ stdenv.cc.cc.lib ];
   tree =
     if fake then
       game
@@ -77,6 +80,7 @@ stdenvNoCC.mkDerivation {
         --set HYTALE_PATCHLINE release \
         --set HYTALE_DISABLE_UPDATES 1 \
         --set JAVA_HOME ${jre} \
+        --prefix LD_LIBRARY_PATH : ${runtimeLibs} \
         --prefix PATH : ${
           lib.makeBinPath [
             jre
