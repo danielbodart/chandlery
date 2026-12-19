@@ -1,7 +1,7 @@
 # The weekly update: every dependency of Chandlery's own code and images moves
 # once a week, gated, and is committed straight to master. No pull requests.
 #
-# What moves: the flake's inputs (nixpkgs, on nixos-26.05); each mise tool to
+# What moves: the flake's inputs (nixpkgs, on nixos-unstable); each mise tool to
 # the newest patch of the minor mise.toml pins (a minor moves by hand, with the
 # flake's buildGo1xxModule); mc-monitor, Bedrock's health probe, to itzg's
 # latest release in both channels at once (the image's tag and digest in
@@ -13,7 +13,7 @@
 # here: each game's workflow polls its upstream hourly.
 #
 # Why Sunday 21:23 UTC: nix-config takes its own update at 23:23 on the same
-# nixos-26.05, so the tools here are built from the nixpkgs nix-config builds
+# nixos-unstable, so the tools here are built from the nixpkgs nix-config builds
 # them from, and they are in danielbodart.cachix.org when it asks.
 #
 # The gate is every channel's tests, each on its own runner: ci.yml's

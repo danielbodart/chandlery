@@ -1,5 +1,5 @@
 # The toolchain for Chandlery's own code (systemd/, the Valheim A2S probe),
-# pinned. Go's minor is the flake's (buildGo127Module, nixos-26.05's go_1_27),
+# pinned. Go's minor is the flake's (buildGo127Module, nixos-unstable's go_1_27),
 # so both channels build with the same language version; the weekly update
 # moves the patch, a minor moves by hand with the flake.
 [tools]
